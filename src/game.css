@@ -551,3 +551,21 @@
     background:#fff;color:#a8423d;font-size:10px;font-weight:900;
     padding:2px 7px;border-radius:10px;letter-spacing:.04em;
   }
+  .game-art{display:block;aspect-ratio:1;background-color:#d6c7a3;background-repeat:no-repeat}
+  .card-heading{display:flex;align-items:center;gap:14px;margin:12px 18px 10px}
+  .play-card-art{width:clamp(74px,17vw,114px);flex:none;border-radius:8px}
+  .card-heading-text{flex:1;min-width:0}
+  .card-heading .kind,.card-heading .ttl{padding:0}
+  .card-heading .ttl{margin:3px 0 5px}
+  .card-heading .feat{margin:0}
+  .card-quantity{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 18px 10px;font-size:13px;font-weight:700}
+  .card-quantity select{font:inherit;color:var(--ink);border:1px solid var(--paper-line);border-radius:6px;background:#fbf9f1;padding:5px 9px}
+  .profgrid .profcard{display:grid;grid-template-columns:clamp(46px,12vw,64px) minmax(0,1fr);gap:12px;align-items:center}
+  .prof-art{width:100%;aspect-ratio:3/5;border-radius:7px}
+  .profgrid .pc-body{min-width:0}
+  @media(max-width:480px){
+    .card-heading{gap:10px;margin:10px 14px}
+    .card-quantity{margin-inline:14px}
+    .profgrid .profcard{gap:9px}
+    .profgrid .pc-stats{font-size:11px}
+  }

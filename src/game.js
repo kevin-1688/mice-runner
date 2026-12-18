@@ -1,4 +1,10 @@
 "use strict";
+import { cardArt, professionArt, renderArt } from "./gameArt.js";
+
+const MAX_ROUNDS = 16;
+const MONTHS_PER_ROUND = 4;
+const ROUND_TRANSITION_MS = 220;
+const MAX_PURCHASE_UNITS = 6;
 const fmt = n => Math.round(n).toLocaleString("en-US");
 let RNG = Math.random;                       // 每日挑戰時會換成種子化亂數
 const gauss = () => (RNG()+RNG()+RNG()+RNG()-2)/2;
@@ -15,20 +21,20 @@ const ROUTES = {
 /* ===== 職業（Monte Carlo 平衡後，v1.1） ===== */
 const PROFS=[
  {id:"fnb",name:"👨‍🍳 餐飲店員",salary:32000,cash:25000,living:{"房租":10000,"生活費":8000,"交通":3000,"娛樂雜支":3000},
-  routeBonus:{business:0.002},costCut:{business:0.1},diff:"困難",
-  perk:"時間換錢的起點。突破口在技能進修 → 微型副業，先讓薪水跳一級再配高股息。預期通關率 25%，但每一分都是你自己賺來的。"},
+  routeBonus:{business:0.002},costCut:{business:0.1},diff:"簡單",
+  perk:"用技能進修拉高薪水，再從小額配息或微型副業開始累積現金流。"},
  {id:"clerk",name:"👨‍💼 行政基層",salary:38000,cash:35000,living:{"房租":12000,"生活費":9000,"交通":3500,"娛樂雜支":3500},
-  routeBonus:{etf:0.0008},costCut:{},diff:"普通",
-  perk:"穩健型起點。適合定期定額 ETF 複利慢滾，避開高波動路線。管住娛樂支出，28 回合內有 41% 機率自由。"},
- {id:"gig",name:"🚚 外送自僱",salary:52000,cash:45000,living:{"房租":12000,"生活費":10000,"交通":6000,"娛樂雜支":6000},
+  routeBonus:{etf:0.0008},costCut:{},diff:"簡單",
+  perk:"每月開銷相對穩定。從小額配息開始，讓結餘逐步變成資產。"},
+ {id:"gig",name:"🚚 外送自僱",salary:52000,cash:45000,living:{"房租":12000,"生活費":10000,"交通":6000,"娛樂雜支":4000},
   routeBonus:{business:0.0015},costCut:{},diff:"普通",
-  perk:"時間彈性最大。積極配置微型副業與現金流資產，預期通關率高達 84%。但交通成本高——別讓油錢吃掉你的本金。"},
+  perk:"收入彈性高，交通支出也高。適合優先配置微型副業和現金流資產。"},
  {id:"engineer",name:"👨‍💻 軟體工程師",salary:85000,cash:90000,living:{"房租":18000,"生活費":16000,"交通":5000,"娛樂雜支":16000},
-  routeBonus:{crypto:0.0015,business:0.001},costCut:{},diff:"普通",
-  perk:"高薪，但高消費是陷阱。避免豪車分期與精緻窮，股房雙核配置。預期通關率 99.9%——但不代表你能無腦贏：負債陷阱破產率仍達 59%。"},
- {id:"doctor",name:"👨‍⚕️ 執業醫師",salary:160000,cash:160000,living:{"房租":32000,"生活費":28000,"交通":12000,"娛樂雜支":48000},
+  routeBonus:{crypto:0.0015,business:0.001},costCut:{},diff:"困難",
+  perk:"起薪高，開銷也高。避開分期消費，把薪資結餘投入能生錢的資產。"},
+ {id:"doctor",name:"👨‍⚕️ 執業醫師",salary:160000,cash:160000,living:{"房租":32000,"生活費":24000,"交通":8000,"娛樂雜支":36000},
   routeBonus:{realestate:0.0005},costCut:{},diff:"困難",
-  perk:"精緻窮代表：收入頂尖，負債也頂尖。豪車、豪宅、名錶把你困住。槓桿房產是出路——但先拒絕誘惑。盲目消費破產率高達 71%。"},
+  perk:"起始資金充足，每月支出也是五個職業中最高的。善用房產與其他現金流資產來覆蓋支出。"},
 ];
 
 let AID=1;
@@ -36,7 +42,7 @@ function freshState(profId){
   AID=1;
   const p=PROFS.find(x=>x.id===profId)||PROFS[0];
   return {
-    month:1, cash:p.cash, salary:p.salary,
+    round:1, month:0, cash:p.cash, salary:p.salary,
     living:Object.assign({},p.living),
     assets:[], liabilities:[],
     ownsHome:false, loanCount:0, raisedTimes:0, over:false, tempCut:0,
@@ -45,10 +51,10 @@ function freshState(profId){
     stats:{trapsSeen:0,trapsTaken:0,spentAssets:0,spentConsumption:0,trades:0,realizedPL:0,crashes:0,booms:0,activeEarned:0,passiveEarned:0,peakNW:p.cash},
   };
 }
-let chosenProf="office";
+let chosenProf="fnb";
 let S=freshState(chosenProf);
 let curCard=null, curResolved=true;
-let cardBlob=null, cardURL=null, lastWin=true;
+let cardBlob=null, cardURL=null, lastWin=true, lastEndReason="";
 if(!CanvasRenderingContext2D.prototype.roundRect){
   CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){
     this.moveTo(x+r,y); this.arcTo(x+w,y,x+w,y+h,r); this.arcTo(x+w,y+h,x,y+h,r);
@@ -88,8 +94,7 @@ const OPPS=[
   coach:"REITs 讓你不用幾百萬頭期就能當包租公，但它跟著<b>房市</b>漲跌，不是無風險。"},
  {id:"e8",route:"etf",ttl:"0050 正2 槓桿 ETF（累計）",desc:"兩倍槓桿，漲很爽、跌更痛，長期有耗損。",
   buy:{cost:100000,mk:{label:"累計",income:0,value:100000,basis:100000,drift:0.013,vol:0.07,acc:true}},
-  buy:{down:200000,mortgage:0,liabName:"預售屋付款",mk:{label:"房產",income:0,value:1500000,loan:1300000,basis:200000,drift:0.005,vol:0.022}},
-  coach:"預售屋不生租金、不算現金流。頭期 20 萬撐 150 萬＝<b>7.5 倍槓桿</b>，房市一修正，你的淨值可能直接歸零。"},
+  coach:"槓桿放大漲跌幅，沒有配息。遇到震盪時，報酬也會受到耗損影響。"},
  {id:"r6",route:"realestate",ttl:"土地",desc:"不生租金，純粹賭增值。流動性差、波動大，但翻倍也最猛。",leverage:true,
   buy:{down:300000,mortgage:0,liabName:"土地貸款",mk:{label:"房產",income:0,value:1500000,loan:1200000,basis:300000,drift:0.0045,vol:0.024}},
   coach:"土地是房地產裡最硬的賭注：<b>零現金流</b>、全壓增值。對了翻好幾倍，錯了套牢好幾年。"},
@@ -138,7 +143,7 @@ const OPPS=[
   // ===== 新增：Section 4 四張資產卡 =====
   {id:"new_etf_div",route:"etf",ttl:"高股息指數 ETF 組合",desc:"一籃高股息 ETF 組合，穩定月月配息，低門檻入場。最適合薪水族的第一步。",
    buy:{cost:20000,mk:{label:"配息",income:900,value:20000,basis:20000,drift:0.002,vol:0.016}},
-   coach:"<b>第一桶現金流。</b>20,000 換來每月 900——年化 5.4%。它替你工作，而你的薪水是你自己工作。"},
+   coach:"<b>第一桶現金流。</b>20,000 換來每月 900。它替你工作，而你的薪水是你自己工作。"},
   {id:"new_side_hustle",route:"business",ttl:"微型無人副業",desc:"數位產品、自動化流程、無人機台——一次建立，持續收租。時間成本低，現金流穩。",
    buy:{cost:50000,mk:{label:"生意",income:3500,value:50000,basis:50000,drift:0.003,vol:0.04}},
    coach:"副業的精髓：<b>建立一次，重複收益。</b>3,500/月和你其他資產一起滾，會是最有力的複利引擎。"},
@@ -148,7 +153,7 @@ const OPPS=[
   {id:"new_skill_upgrade",route:"etf",ttl:"專業技能進修（薪資加速）",desc:"花時間與金錢提升核心技能——轉職、考照、進修課程。不配息，但讓你的薪水跳一級。",
    buy:{cost:15000,mk:{label:"技能",income:0,value:15000,basis:15000,drift:0,vol:0,acc:true}},
    skillSalaryBoost:12000,
-   coach:"<b>薪資是你最大的資產，技能決定薪資的天花板。</b>進修 15,000 換來每月多 12,000——9 週回本，然後每月都在賺。"},
+   coach:"<b>薪資是你最大的資產，技能決定薪資的天花板。</b>進修 15,000 換來每月多 12,000 的薪資。"},
 ];
 
 /* ===== 誘惑卡（負債偽裝成資產） ===== */
@@ -281,26 +286,37 @@ const EV=[
 
 /* ===== deck ===== */
 let bagO=[],bagT=[],bagE=[];
+function drawOpportunity(){
+  if(!bagO.length) bagO=shuffle(OPPS.map((_,i)=>i));
+  // 優先提供買得起的現金流資產，其餘投資仍可被抽到。
+  const pos=RNG()<0.75 ? bagO.findIndex(i=>{
+    const c=OPPS[i];
+    return c.buy.mk.income>(c.buy.mortgage||0) && payFor(c)<=S.cash;
+  }) : -1;
+  const i=pos>=0 ? bagO.splice(pos,1)[0] : bagO.pop();
+  return {...OPPS[i]};
+}
 function drawCard(){
-  // Hook F: 5% chance of flash sale card
-  if(RNG()<0.05 && !S._flashUsed){
+  if(S.round===1){
+    const starter=S.prof.id==="fnb"||S.prof.id==="clerk" ? "new_skill_upgrade" : "new_side_hustle";
+    const c=OPPS.find(o=>o.id===starter && payFor(o)<=S.cash);
+    return {...(c||OPPS.find(o=>o.id==="new_etf_div"))};
+  }
+  if(RNG()<0.06 && !S._flashUsed){
     S._flashUsed=true;
     return buildFlashSaleCard();
   }
   const r=RNG();
-  if(r<0.46){
-    if(!bagO.length) bagO=shuffle(OPPS.map((_,i)=>i));
-    return Object.assign({}, OPPS[bagO.pop()]);
-  } else if(r<0.60){
+  if(r<0.74) return drawOpportunity();
+  if(r<0.86){
     if(!bagT.length) bagT=shuffle(TRAPS.map((_,i)=>i));
     const t=TRAPS[bagT.pop()];
-    if(t.home&&S.ownsHome) return drawCard();
-    if(t.raise&&S.raisedTimes>=2) return drawCard();
-    return Object.assign({}, t);
-  } else {
-    if(!bagE.length) bagE=shuffle(EV.map((_,i)=>i));
-    return Object.assign({evt:true}, EV[bagE.pop()]);
+    if(!(t.home&&S.ownsHome) && !(t.raise&&S.raisedTimes>=2)) return {...t};
   }
+  if(!bagE.length) bagE=shuffle(EV.map((_,i)=>i));
+  const eventIndex=bagE.pop();
+  const event=EV[eventIndex];
+  return {...event,ttl:event.t,evt:true,eventIndex};
 }
 function buildFlashSaleCard(){
   // Pick a random cashflow opportunity at 20% discount
@@ -311,7 +327,7 @@ function buildFlashSaleCard(){
   const flashCard=JSON.parse(JSON.stringify(orig));
   if(flashCard.buy.cost) flashCard.buy.cost=discountedCost;
   flashCard.ttl="🔥 限時特賣："+orig.ttl;
-  flashCard.desc=`屋主急售！比市價便宜 20%，<b>僅限本回合</b>。錯過就沒了。原價 NT$${fmt(orig.buy.cost||orig.buy.down)}，現在只要 NT$${fmt(discountedCost)}。`;
+  flashCard.desc=`比原價便宜 20%，<b>僅限本回合</b>。錯過就沒了。原價 NT$${fmt(orig.buy.cost||orig.buy.down)}，現在只要 NT$${fmt(discountedCost)}。`;
   flashCard._flash=true;
   flashCard._origTitle=orig.ttl;
   flashCard.kind="🔥 限時特賣";
@@ -439,7 +455,8 @@ function render(){
   const prevCash=_prevCash, prevNW=_prevNW;
   _prevCash=S.cash; _prevNW=netWorth();
 
-  $("month").textContent=S.month;
+  $("round").textContent=S.round;
+  $("roundMax").textContent=MAX_ROUNDS;
   if($("wheelMonth")) $("wheelMonth").textContent=S.month;
   if($("wheelExp")) $("wheelExp").textContent="NT$"+fmt(expenses());
 
@@ -486,10 +503,6 @@ function render(){
   const ratio=goal>0?Math.min(100,Math.round(p/goal*100)):0;
   $("ratio").textContent=ratio; $("fill").style.width=ratio+"%";
   $("passiveLeg").textContent=fmt(p); $("goalLeg").textContent=fmt(goal);
-
-  // Ch7: sync mobile float bar (hidden now, kept for safety)
-  // One-Tap Flow: nextBtn and floatBar permanently hidden
-  $("nextBtn")?.classList.add("hide");
 
   renderHoldings();
 }
@@ -551,6 +564,10 @@ function renderHoldings(){
 }
 
 /* ===== card UI ===== */
+function availableUnits(c){
+  if(c.evt || c.trap || !c.buy.mk.income || c._flash) return 1;
+  return Math.min(MAX_PURCHASE_UNITS,Math.floor(S.cash/payFor(c)));
+}
 function showCard(c){
   if(!c) return showCard(drawCard());
   const slot=$("cardSlot");
@@ -565,6 +582,10 @@ function showCard(c){
     if(c.home){ stats+=`<div class="s"><span>頭期款</span><span class="v out">−${fmt(c.down)}</span></div><div class="s"><span>每月房貸</span><span class="v out">−${fmt(c.newRent)}（取代房租 14,000）</span></div>`; if(S.cash<c.down){affordable=false;reason="現金不足以付頭期款";} }
     if(c.raise) stats+=`<div class="s"><span>每月薪資</span><span class="v in">+${fmt(c.salaryUp)}</span></div>`;
     stats+=`<div class="s"><span>帶來被動現金流？</span><span class="v out">${c.raise?"否（是主動收入）":"0 元"}</span></div>`;
+  } else if(c.skillSalaryBoost){
+    const pay=payFor(c);
+    stats=`<div class="s"><span>進修費用</span><span class="v cash">−${fmt(pay)}</span></div><div class="s"><span>每月薪資</span><span class="v in">+${fmt(c.skillSalaryBoost)}</span></div>`;
+    if(S.cash<pay){ affordable=false; reason="現金不足"; }
   } else {
     const b=c.buy, mk=b.mk, pay=payFor(c), disc=(b.down||b.cost)-pay;
     feat=`<div class="feat r-${c.route}">路線：${ROUTES[c.route].name} · ${ROUTES[c.route].feat}</div>`;
@@ -607,19 +628,30 @@ function showCard(c){
     if(hintTxt) affordHint=`<div class="afford-hint">${hintTxt}</div>`;
   }
 
+  const units=availableUnits(c);
+  const quantity=units>1
+    ? '<label class="card-quantity">買進份數 <select aria-label="買進份數">'+Array.from({length:units},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+' 份</option>').join("")+'</select></label>'
+    : "";
   let acts;
   if(c.evt){ acts=`<div class="acts"><button class="primary" data-act="accept">知道了，繼續</button></div>`; }
-  else{ const lbl=c.trap?(c.raise?"接受加薪":"買下去"):"買進";
-    acts=`<div class="acts"><button data-act="skip">⤵️ 本月略過</button><button class="primary" data-act="accept" ${affordable?"":"disabled"}>${affordable?`💰 ${lbl}（−NT$${fmt((()=>{try{if(c.trap)return c.cashHit||c.down||0;return payFor(c);}catch{return 0;}})())}）`:'無法負擔'}</button></div>`; }
+  else{ const lbl=c.trap?(c.raise?"接受加薪":"買下去"):(c.skillSalaryBoost?"開始進修":"買進");
+    acts=`<div class="acts"><button data-act="skip">⤵️ 略過</button><button class="primary" data-act="accept" ${affordable?"":"disabled"}>${affordable?`💰 ${lbl}（−NT$${fmt((()=>{try{if(c.trap)return c.cashHit||c.down||0;return payFor(c);}catch{return 0;}})())}）`:'無法負擔'}</button></div>`; }
   const warn=(!c.evt&&!affordable)?`<div class="warn">${reason}</div>`:"";
   const kind=c.kind||(c.evt?"事件":"投資機會");
-  slot.innerHTML=`<div class="card ${cls}"><div class="kind">${kind}</div><div class="ttl">${c.ttl}</div>${feat}<div class="desc">${c.desc||c.d||""}</div><div class="stats">${stats}</div>${warn}${affordHint}${acts}</div>`;
-  slot.querySelectorAll("button[data-act]").forEach(b=>b.onclick=()=>resolveCard(c,b.dataset.act));
+  const art=renderArt(cardArt(c),"play-card-art");
+  slot.innerHTML=`<div class="card ${cls}${c._flash?" flash":""}"><div class="card-heading">${art}<div class="card-heading-text"><div class="kind">${kind}</div><div class="ttl">${c.ttl}</div>${feat}</div></div><div class="desc">${c.desc||c.d||""}</div><div class="stats">${stats}</div>${warn}${affordHint}${quantity}${acts}</div>`;
+  const unitSelect=slot.querySelector(".card-quantity select");
+  if(unitSelect){
+    const accept=slot.querySelector('button[data-act="accept"]');
+    unitSelect.onchange=()=>{ accept.textContent=`💰 買進（−NT$${fmt(payFor(c)*Number(unitSelect.value))}）`; };
+  }
+  slot.querySelectorAll("button[data-act]").forEach(b=>b.onclick=()=>resolveCard(c,b.dataset.act,Number(unitSelect?.value||1)));
   curCard=c; curResolved=false;
-  $("nextBtn").classList.add("hide");
 }
 
-function resolveCard(c,act){
+function resolveCard(c,act,units=1){
+  if(S.over || curResolved || c!==curCard) return;
+  curResolved=true;
   let coachMsg=null;
   if(c.trap) S.stats.trapsSeen++;
   if(c.evt){
@@ -636,17 +668,26 @@ function resolveCard(c,act){
       if(c.cashHit) S.stats.spentConsumption+=c.cashHit;
       if(c.home) S.stats.spentConsumption+=c.down;
       coachMsg=c.coach;
+    } else if(c.skillSalaryBoost){
+      const pay=payFor(c);
+      S.cash-=pay;
+      S.salary+=c.skillSalaryBoost;
+      S.stats.spentAssets+=pay;
+      coachMsg=c.coach;
     } else {
       const b=c.buy, mk=b.mk, pay=payFor(c);
       const wasFirstIncome=(passive()===0 && mk.income>0);
-      S.cash-=pay;
-      S.stats.spentAssets+=pay;
-      const a=Object.assign({aid:AID++, name:c.ttl, route:c.route, sl:null, tp:null}, mk);
-      a.basis=pay;
-      S.assets.push(a);
-      if(c.leverage && b.liabName && b.mortgage>0){ const ln=b.liabName+" #"+a.aid; S.liabilities.push({name:ln,payment:b.mortgage}); a.liabName=ln; }
-      // Hook: skill upgrade card boosts salary instead of passive income
-      if(c.skillSalaryBoost){ S.salary+=c.skillSalaryBoost; flashCoach(`技能進修完成！每月薪資 <b>+${fmt(c.skillSalaryBoost)}</b>，存錢速度提升。`); }
+      const count=Math.min(units,availableUnits(c));
+      S.cash-=pay*count;
+      S.stats.spentAssets+=pay*count;
+      for(let i=0;i<count;i++){
+        const a={aid:AID++,name:c.ttl,route:c.route,sl:null,tp:null,...mk,basis:pay};
+        S.assets.push(a);
+        if(c.leverage && b.liabName && b.mortgage>0){
+          a.liabName=b.liabName+" #"+a.aid;
+          S.liabilities.push({name:a.liabName,payment:b.mortgage});
+        }
+      }
       coachMsg=c.coach||(wasFirstIncome?"你買進了第一個會配息的資產。讓它替你工作。":null);
       // Hook B: trigger gold pulse if passive income improved
       pulseBarIfImproved();
@@ -655,16 +696,9 @@ function resolveCard(c,act){
 
   if(coachMsg) setCoach(c,coachMsg);
   render();
-  curResolved=true;
-  // 禁用卡片按鈕（防止重複點擊）
-  $("cardSlot").querySelectorAll(".card button[data-act]").forEach(b=>b.disabled=true);
-  if(S.over) return; // 遊戲結束則不自動推進
-  // 改良 1: One-Tap Flow — 600ms 延遲後自動执行月結算
-  $("nextBtn").classList.add("hide");
-  const _card=document.querySelector("#cardSlot .card");
-  if(_card){ _card.style.transition="opacity .4s .15s, transform .4s .15s"; _card.style.opacity="0.4"; _card.style.transform="translateY(-6px) scale(.98)"; }
-  setTimeout(()=>{ if(!S.over) nextMonth(); }, 650);
-  checkEnd();
+  $("cardSlot").querySelectorAll("button,select").forEach(control=>control.disabled=true);
+  if(checkEnd()) return;
+  setTimeout(advanceRound,ROUND_TRANSITION_MS);
 }
 function setCoach(c,msg){
   const who=c.evt?"事件":c.trap?"富爸爸 · 別被騙了":"富爸爸";
@@ -704,27 +738,32 @@ function runAutoOrders(){
 let pendingCoach=null;
 function flashCoach(m){ pendingCoach=(pendingCoach?pendingCoach+"<br><br>":"")+m; }
 
-function nextMonth(){
+function advanceRound(){
+  if(S.over) return;
   const expBefore=expenses();
-  let flow=income()-expBefore;
-  if(S.tempCut){ flow-=S.tempCut; S.tempCut=0; }
-  S.cash+=flow;
-  S.stats.activeEarned+=S.salary; S.stats.passiveEarned+=passive();
-  S.month++;
-  markToMarket();
-  runAutoOrders();
-  // Hook C: bleed animation for expense deduction
-  spawnBleedAnim(expBefore);
-  if(S.cash<0){
-    S.loanCount++;
-    if(S.loanCount>=3){ render(); return endGame(false); }
-    S.cash+=80000;
-    S.liabilities.push({name:`緊急信貸 ${S.loanCount}`,payment:3500});
-    flashCoach(`<b>現金見底，被迫借了第 ${S.loanCount} 次高利貸</b>（+80,000 現金，每月多 3,500 支出）。再借第三次就破產。`);
+  for(let i=0;i<MONTHS_PER_ROUND;i++){
+    const incomeThisMonth=passive()-S.tempCut;
+    S.cash+=S.salary+incomeThisMonth-expenses();
+    S.stats.activeEarned+=S.salary;
+    S.stats.passiveEarned+=incomeThisMonth;
+    S.tempCut=0;
+    S.month++;
+    markToMarket();
+    runAutoOrders();
+    if(S.cash<0){
+      S.loanCount++;
+      if(S.loanCount>=3){ render(); return endGame(false,"bankruptcy"); }
+      S.cash+=80000;
+      S.liabilities.push({name:`緊急信貸 ${S.loanCount}`,payment:3500});
+      flashCoach(`<b>現金見底，借了第 ${S.loanCount} 次緊急信貸</b>（+80,000 現金，每月多 3,500 支出）。第三次將破產。`);
+    }
   }
-  if(pendingCoach){ $("coach").innerHTML=`<span class="who">富爸爸 · 本月</span>${pendingCoach}`; pendingCoach=null; }
-  render();
+  spawnBleedAnim(expBefore*MONTHS_PER_ROUND);
+  if(pendingCoach){ $("coach").innerHTML=`<span class="who">富爸爸 · 本回合</span>${pendingCoach}`; pendingCoach=null; }
   if(checkEnd()) return;
+  if(S.round===MAX_ROUNDS){ render(); return endGame(false,"round-limit"); }
+  S.round++;
+  render();
   showCard(drawCard());
 }
 function spawnBleedAnim(expAmt){
@@ -745,7 +784,7 @@ function spawnBleedAnim(expAmt){
 }
 function checkEnd(){
   if(S.over) return true;
-  if(passive()>=expenses() && passive()>0){ endGame(true); return true; }
+  if(passive()>=expenses() && passive()>0){ render(); endGame(true,"freedom"); return true; }
   return false;
 }
 
@@ -757,7 +796,7 @@ function dominantRoute(){
 }
 
 /* ===== end + stats ===== */
-function renderEndStats(win){
+function renderEndStats(win,reason){
   const s=S.stats, seen=s.trapsSeen, avoided=seen-s.trapsTaken, rate=seen?Math.round(avoided/seen*100):0;
   const cell=(l,v,cls="")=>`<div class="cell"><div class="l">${l}</div><div class="v ${cls}">${v}</div></div>`;
   const pm=n=>(n>=0?"+":"−")+fmt(Math.abs(n));
@@ -775,30 +814,32 @@ function renderEndStats(win){
   h+=cell("市場洗禮",`崩盤 ${s.crashes}　多頭 ${s.booms}`);
   const punch=win
     ? `你把 <b>NT$${fmt(s.spentAssets)}</b> 投入會生錢的資產，只花 NT$${fmt(s.spentConsumption)} 在會吸錢的東西——這個比例，就是你能自由的原因。`
-    : `你花了 <b>NT$${fmt(s.spentConsumption)}</b> 在負債與享受，卻只投入 NT$${fmt(s.spentAssets)} 在資產——錢往外流得比流進來快。`;
+    : reason==="round-limit"
+      ? `你累積了 <b>NT$${fmt(passive())} / 月</b> 的被動收入，覆蓋了 <b>${Math.round(passive()/Math.max(1,expenses())*100)}%</b> 的每月支出。`
+      : `現金耗盡前，你投入資產 NT$${fmt(s.spentAssets)}，一次性消費支出為 NT$${fmt(s.spentConsumption)}。`;
   h+=`<div class="cell full"><div class="l">一句話結論</div><div class="punch">${punch}</div></div>`;
   $("endStats").innerHTML=h;
 }
 /* Hook E: determine archetype badge */
-function getArchetype(win){
+function getArchetype(win,reason=lastEndReason){
   const dom=dominantRoute();
   if(win){
-    if(S.month<=18) return {badge:"👑 天生資本家",flavor:`在台灣當${S.prof.name.replace(/[👨‍🍳👨‍💼🚚👨‍💻👨‍⚕️]/u,"").trim()}，${S.month} 個月達成被動收入全覆蓋，超越全台 92% 的社畜！🐭`};
+    if(S.month<=18) return {badge:"👑 天生資本家",flavor:`在台灣當${S.prof.name.replace(/[👨‍🍳👨‍💼🚚👨‍💻👨‍⚕️]/u,"").trim()}，${S.month} 個月達成被動收入全覆蓋。`};
     if(dom==="房地產") return {badge:"🏠 全自動包租公",flavor:"只要槓桿用得好，房客幫我打到老。已跳出老鼠賽跑！"};
     return {badge:"💰 穩健自由人",flavor:`用 ${S.month} 個月讓被動收入超過支出。不快，但是真的自由。`};
   } else {
-    if(S.loanCount>=2 || S.stats.spentConsumption>S.stats.spentAssets*1.5) return {badge:"💸 精緻窮苦主",flavor:`${S.prof.name.includes("醫")|| S.prof.name.includes("工程")?"高薪卻":"好不容易存的錢，"}最後被負債與消費拖垮... 現實太扎心了 😭`};
+    if(reason!=="round-limit" && (S.loanCount>=2 || S.stats.spentConsumption>S.stats.spentAssets*1.5)) return {badge:"💸 精緻窮苦主",flavor:`${S.prof.name.includes("醫")|| S.prof.name.includes("工程")?"高薪卻":"好不容易存的錢，"}最後被負債與消費拖垮... 現實太扎心了 😭`};
     if(S.assets.length===0 && S.month>20) return {badge:"🐢 佛系苦行僧",flavor:`只存不投，打工到頭。在倉鼠輪上跑了 ${S.month} 個月依然在上班。`};
     const covPct=Math.round(passive()/Math.max(1,expenses())*100);
     return {badge:`🌱 覺醒中（${covPct}%）`,flavor:`你已達成 ${covPct}% 的財務自由！只差最後一哩路。`};
   }
 }
-function endGame(win){
-  S.over=true; lastWin=win;
-  const arch=getArchetype(win);
+function endGame(win,reason){
+  S.over=true; lastWin=win; lastEndReason=reason;
+  const arch=getArchetype(win,reason);
   const m=$("endModal"); m.className="modal "+(win?"win":"lose");
   const assetLines=S.assets.length?S.assets.map(a=>`  ${a.name}　淨值 ${fmt(equity(a))}${a.income>0?` · 配息 +${fmt(a.income)}`:""}`).join("\n"):"  （沒有任何資產）";
-  const recap=`${win?"用時":"撐了"}：${S.month} 個月\n職業：${S.prof.name}\n主力路線：${dominantRoute()}\n被動現金流：NT$${fmt(passive())} / 月\n總支出：　　NT$${fmt(expenses())} / 月\n淨資產：　　NT$${fmt(netWorth())}\n`+(win?"":`借高利貸：${S.loanCount} 次\n`)+`————————————\n你的資產：\n${assetLines}`;
+  const recap=`回合：${S.round} / ${MAX_ROUNDS}\n已結算：${S.month} 個月\n職業：${S.prof.name}\n主力路線：${dominantRoute()}\n被動現金流：NT$${fmt(passive())} / 月\n總支出：　　NT$${fmt(expenses())} / 月\n淨資產：　　NT$${fmt(netWorth())}\n`+(win?"":`借高利貸：${S.loanCount} 次\n`)+`————————————\n你的資產：\n${assetLines}`;
   // Hook D: badge + near-miss block
   $("endBadge").textContent=arch.badge;
   if(win){
@@ -811,22 +852,25 @@ function endGame(win){
   } else {
     const covPct=Math.min(99,Math.round(passive()/Math.max(1,expenses())*100));
     const gap=Math.max(0,expenses()-passive());
-    $("endTitle").textContent="差一點就自由了！";
+    $("endTitle").textContent=reason==="round-limit"?"回合結束":"現金見底，挑戰結束";
     $("nearMissPct").textContent=covPct+"%";
     $("nearMissBar").style.width=covPct+"%";
     $("nearMissGap").textContent=gap>0?`還差 NT$${fmt(gap)} / 月 的被動收入，就能跳出老鼠賽跑`:`被動收入覆蓋率幾乎達標！`;
     $("nearMissBlock").classList.remove("hide");
-    $("endLesson").innerHTML=`<b>${arch.flavor}</b><br><br>現金見底、被每月的負債支出拖垮。你的錢有多少變成<b>會生錢的資產</b>，又有多少變成<b>每月把錢拿走的負債</b>？`;
+    $("endLesson").innerHTML=reason==="round-limit"
+      ? `<b>${arch.flavor}</b><br><br>在 ${MAX_ROUNDS} 回合內結算，還差每月 NT$${fmt(gap)} 的被動收入。`
+      : `<b>${arch.flavor}</b><br><br>第三次需要緊急信貸，本局結束。`;
     const retryBtn=$("retryGlowBtn");
     retryBtn.textContent="🔘 不服氣！換個策略再挑戰一次 ➔";
     retryBtn.classList.remove("hide");
     retryBtn.onclick=()=>{ $("endScreen").classList.add("hide"); $("cardPreview").classList.add("hide"); cardBlob=null; cardURL=null; $("intro").classList.remove("hide"); };
-    // Ch7: shake on loss
-    setTimeout(()=>triggerShake(),200);
-    setTimeout(()=>triggerVignette(),150);
+    if(reason==="bankruptcy"){
+      setTimeout(()=>triggerShake(),200);
+      setTimeout(()=>triggerVignette(),150);
+    }
   }
   $("endRecap").textContent=recap;
-  renderEndStats(win);
+  renderEndStats(win,reason);
   $("cardPreview").classList.add("hide");
   $("endScreen").classList.remove("hide");
   // Ch7: share card ripple on tap
@@ -850,6 +894,19 @@ async function buildCard(win){
   const g=x.createRadialGradient(W-240,30,30,W-240,30,760); g.addColorStop(0,"rgba(42,91,82,0.55)"); g.addColorStop(1,"rgba(42,91,82,0)"); x.fillStyle=g; x.fillRect(0,0,W,H);
   x.strokeStyle=accent; x.lineWidth=3; x.beginPath(); x.roundRect(30,30,W-60,H-60,28); x.stroke();
   const MX=84;
+  const portrait=professionArt(S.prof.id);
+  if(portrait){
+    const img=new Image();
+    img.src=portrait.url;
+    try{
+      await img.decode();
+      const w=img.naturalWidth/portrait.cols, h=img.naturalHeight/portrait.rows;
+      x.save(); x.beginPath(); x.roundRect(908,58,88,88,14); x.clip();
+      const size=Math.min(w,h);
+      x.drawImage(img,portrait.col*w+(w-size)/2,portrait.row*h+(h-size)/2,size,size,908,58,88,88);
+      x.restore();
+    }catch{}
+  }
   trackText(x,"現金流人生",'700 26px "Noto Sans TC"',MX,62,7,GOLD);
   trackText(x,"CASHFLOW",'900 20px "Noto Sans TC"',MX+260,66,9,GOLD);
   // Hook E: archetype badge on card
@@ -857,10 +914,10 @@ async function buildCard(win){
   x.fillStyle=accent; x.beginPath(); x.roundRect(bx0,140,bw+56,56,28); x.fill();
   x.fillStyle=win?INK:PAPER; x.fillText(bt,bx0+28,152);
   // Month number
-  const num=String(S.month);
-  x.font='900 210px "Noto Serif TC"'; const nw=x.measureText(num).width; x.font='900 72px "Noto Serif TC"'; const uw=x.measureText("個月").width; const gx=W/2-(nw+18+uw)/2;
+  const num=String(S.round);
+  x.font='900 210px "Noto Serif TC"'; const nw=x.measureText(num).width; x.font='900 72px "Noto Serif TC"'; const uw=x.measureText("回合").width; const gx=W/2-(nw+18+uw)/2;
   x.fillStyle=PAPER; x.font='900 210px "Noto Serif TC"'; x.fillText(num,gx,240);
-  x.fillStyle=GOLDS; x.font='900 72px "Noto Serif TC"'; x.fillText("個月",gx+nw+18,358);
+  x.fillStyle=GOLDS; x.font='900 72px "Noto Serif TC"'; x.fillText("回合",gx+nw+18,358);
   // Flavor text (archetype)
   const flavorFull=arch.flavor;
   const flavorShort=flavorFull.length>28?flavorFull.substring(0,26)+"…":flavorFull;
@@ -890,7 +947,7 @@ async function makeCard(win){
 function shareText(){
   return lastWin
     ? `我用 ${S.month} 個月跳出了老鼠賽跑（主力：${dominantRoute()}）——被動現金流 NT$${fmt(passive())}／月，超過了全部支出。\n\n換你試試能不能讓錢替你工作：\nhttps://mice-runner.vercel.app/\n\n#富爸爸窮爸爸 #財務自由 #現金流`
-    : `我撐了 ${S.month} 個月，還是被老鼠賽跑拖垮了。你能撐多久？\n\nhttps://mice-runner.vercel.app/\n\n#富爸爸窮爸爸 #現金流`;
+    : `我在第 ${S.round} 回合結算，被動現金流覆蓋了 ${Math.round(passive()/Math.max(1,expenses())*100)}% 的每月支出。你能跑多遠？\n\nhttps://mice-runner.vercel.app/\n\n#富爸爸窮爸爸 #現金流`;
 }
 function openThreads(){ window.open("https://www.threads.net/intent/post?text="+encodeURIComponent(shareText()),"_blank","noopener"); }
 function downloadCard(){ if(!cardURL) return; const a=document.createElement("a"); a.href=cardURL; a.download="cashflow-result.png"; document.body.appendChild(a); a.click(); a.remove(); }
@@ -908,16 +965,17 @@ function buildProfGrid(){
   $("profGrid").innerHTML=PROFS.map(p=>{
     const exp=Object.values(p.living).reduce((a,b)=>a+b,0);
     return `<button class="profcard" data-prof="${p.id}">
+      ${renderArt(professionArt(p.id),"prof-art")}<div class="pc-body">
       <div class="pc-top"><span class="pc-name">${p.name}</span><span class="pc-diff d-${p.diff}">${p.diff}</span></div>
       <div class="pc-stats">月薪 NT$${fmt(p.salary)} · 支出 NT$${fmt(exp)} · 現金 NT$${fmt(p.cash)}</div>
       <div class="pc-perk">${p.perk}</div>
-    </button>`;
+      </div></button>`;
   }).join("");
   $("profGrid").querySelectorAll("button[data-prof]").forEach(b=>b.onclick=()=>{ $("intro").classList.add("hide"); startGame(b.dataset.prof); });
 }
 function startGame(profId){
   chosenProf=profId||chosenProf;
-  S=freshState(chosenProf); bagO=[];bagT=[];bagE=[]; _lastPassive=0;
+  S=freshState(chosenProf); bagO=[];bagT=[];bagE=[]; _lastPassive=0; pendingCoach=null;
   const p=PROFS.find(x=>x.id===S.prof.id)||PROFS[0];
   $("coach").innerHTML=`<span class="who">職業 · ${p.name}</span>${p.perk}<br><br><b>目標：</b>累積會配息的資產，讓被動現金流覆蓋全部支出，跳出老鼠賽跑。`;
   render(); showCard(drawCard());
@@ -934,15 +992,13 @@ function startGame(profId){
   $("soulCta").onclick=()=>{ $("soulScreen").classList.add("hide"); $("intro").classList.remove("hide"); };
 })();
 
+$("introRoundMax").textContent=MAX_ROUNDS;
+$("introMonths").textContent=MONTHS_PER_ROUND;
 buildProfGrid();
-$("nextBtn").onclick=nextMonth;
 $("shareBtn").onclick=onShare;
 $("dlBtn").onclick=downloadCard;
 $("thBtn").onclick=openThreads;
 $("restartBtn").onclick=()=>{ $("endScreen").classList.add("hide"); $("cardPreview").classList.add("hide"); cardBlob=null; cardURL=null; $("soulScreen").classList.remove("hide"); };
-
-/* Ch7: Mobile float bar sync */
-$("floatBarBtn").onclick=nextMonth;
 
 /* Ch7: Bottom sheet drawer wiring */
 $("drawerToggle").onclick=()=>{ $("drawer").classList.add("open"); renderDrawerContent(); };
@@ -957,15 +1013,5 @@ document.querySelectorAll(".drawer-tab").forEach(btn=>{
   };
 });
 
-/* Ch7: keep nextBtn + floatBarBtn in sync (hide/show) */
-const _origNextBtnShow=Object.getOwnPropertyDescriptor(HTMLElement.prototype,"className");
-(function patchNextBtn(){
-  const nb=$("nextBtn"), fb=$("floatBarBtn");
-  const obs=new MutationObserver(()=>{
-    const hidden=nb.classList.contains("hide")||nb.hasAttribute("disabled");
-    fb.disabled=hidden;
-  });
-  obs.observe(nb,{attributes:true,attributeFilter:["class","disabled"]});
-})();
 
 render();
