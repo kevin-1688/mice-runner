@@ -1,13 +1,13 @@
 const atlases = {
-  "professions": { cols: 5, rows: 1 },
-  "opportunities-a": { cols: 5, rows: 3 },
-  "opportunities-b": { cols: 5, rows: 3 },
-  "temptations": { cols: 2, rows: 2 },
-  "events-a": { cols: 5, rows: 5 },
-  "events-b": { cols: 5, rows: 5 },
-  "events-c": { cols: 5, rows: 5 },
-  "events-d": { cols: 5, rows: 5 },
-  "events-e": { cols: 2, rows: 2 },
+  "professions": { cols: 5, rows: 1, width: 950, height: 316 },
+  "opportunities-a": { cols: 5, rows: 3, width: 800, height: 480 },
+  "opportunities-b": { cols: 5, rows: 3, width: 800, height: 480 },
+  "temptations": { cols: 2, rows: 2, width: 520, height: 514 },
+  "events-a": { cols: 5, rows: 5, width: 800, height: 793 },
+  "events-b": { cols: 5, rows: 5, width: 780, height: 800 },
+  "events-c": { cols: 5, rows: 5, width: 800, height: 791 },
+  "events-d": { cols: 5, rows: 5, width: 800, height: 800 },
+  "events-e": { cols: 2, rows: 2, width: 514, height: 520 },
 };
 const illustratedIds = {
   "professions": ["fnb","clerk","gig","engineer","doctor"],
@@ -18,8 +18,8 @@ const illustratedIds = {
 const eventAtlases = ["events-a","events-b","events-c","events-d","events-e"];
 
 function tile(atlas,index){
-  const {cols,rows}=atlases[atlas];
-  return {url:`${import.meta.env.BASE_URL}game-art/${atlas}.jpg`,cols,rows,col:index%cols,row:Math.floor(index/cols)};
+  const {cols,rows,width,height}=atlases[atlas];
+  return {url:`${import.meta.env.BASE_URL}game-art/${atlas}.jpg`,cols,rows,col:index%cols,row:Math.floor(index/cols),aspect:`${width/cols} / ${height/rows}`};
 }
 function artById(atlas,id){
   const index=illustratedIds[atlas].indexOf(id);
@@ -38,8 +38,8 @@ export function cardArt(card){
 }
 export function renderArt(art,className){
   if(!art) return "";
-  const {url,cols,rows,col,row}=art;
+  const {url,cols,rows,col,row,aspect}=art;
   const x=cols>1 ? col*100/(cols-1) : 0;
   const y=rows>1 ? row*100/(rows-1) : 0;
-  return `<span class="game-art ${className}" aria-hidden="true" style="background-image:url('${url}');background-size:${cols*100}% ${rows*100}%;background-position:${x}% ${y}%"></span>`;
+  return `<span class="game-art ${className}" aria-hidden="true" style="--art-aspect:${aspect};background-image:url('${url}');background-size:${cols*100}% ${rows*100}%;background-position:${x}% ${y}%"></span>`;
 }

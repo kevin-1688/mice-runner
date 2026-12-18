@@ -170,7 +170,7 @@
   .prof-track::-webkit-scrollbar{display:none}
   .prof-track:focus-visible,.prof-nav button:focus-visible,#profStart:focus-visible{outline:2px solid var(--asset);outline-offset:3px}
   .profcard{display:grid;grid-template-columns:clamp(76px,28vw,128px) minmax(0,1fr);align-content:start;align-items:center;gap:12px 16px;flex:0 0 100%;min-width:0;padding:clamp(10px,3vw,16px);scroll-snap-align:start;scroll-snap-stop:always;background:#fbf9f1;border:1px solid var(--paper-line);border-top:3px solid var(--gold);border-radius:12px;text-align:left}
-  .profcard .prof-art{width:100%;aspect-ratio:190/316;border-radius:7px}
+  .profcard .prof-art{width:100%;border-radius:7px}
   .pc-name{margin:4px 0 5px;font-family:"Noto Serif TC",serif;font-weight:900;font-size:clamp(16px,4vw,21px);color:var(--ink)}
   .pc-diff{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:20px;white-space:nowrap}
   .profcard .d-簡單{background:rgba(47,125,91,.15);color:var(--asset)}
@@ -560,9 +560,9 @@
     background:#fff;color:#a8423d;font-size:10px;font-weight:900;
     padding:2px 7px;border-radius:10px;letter-spacing:.04em;
   }
-  .game-art{display:block;aspect-ratio:1;background-color:#d6c7a3;background-repeat:no-repeat}
+  .game-art{display:block;aspect-ratio:var(--art-aspect,1);background-color:#d6c7a3;background-repeat:no-repeat}
   .card-heading{display:flex;align-items:center;gap:14px;margin:12px 18px 10px}
-  .play-card-art{width:clamp(74px,17vw,114px);flex:none;border-radius:8px}
+  .play-card-art{width:min(clamp(106px,31vw,152px),44%);flex:none;border-radius:8px}
   .card-heading-text{flex:1;min-width:0}
   .card-heading .kind,.card-heading .ttl{padding:0}
   .card-heading .ttl{margin:3px 0 5px}
