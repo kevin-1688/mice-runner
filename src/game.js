@@ -863,7 +863,7 @@ function endGame(win,reason){
     const retryBtn=$("retryGlowBtn");
     retryBtn.textContent="🔘 不服氣！換個策略再挑戰一次 ➔";
     retryBtn.classList.remove("hide");
-    retryBtn.onclick=()=>{ $("endScreen").classList.add("hide"); $("cardPreview").classList.add("hide"); cardBlob=null; cardURL=null; $("intro").classList.remove("hide"); };
+    retryBtn.onclick=()=>{ $("endScreen").classList.add("hide"); $("cardPreview").classList.add("hide"); cardBlob=null; cardURL=null; openProfessionPicker(); };
     if(reason==="bankruptcy"){
       setTimeout(()=>triggerShake(),200);
       setTimeout(()=>triggerVignette(),150);
@@ -961,17 +961,79 @@ async function onShare(){
 }
 
 /* ===== wiring ===== */
-function buildProfGrid(){
-  $("profGrid").innerHTML=PROFS.map(p=>{
+function buildProfessionPicker(){
+  const track=$("profTrack");
+  const prev=$("profPrev"), next=$("profNext"), start=$("profStart");
+  const indicators=$("profIndicators");
+  const last=PROFS.length-1;
+
+  track.innerHTML=PROFS.map((p,index)=>{
     const exp=Object.values(p.living).reduce((a,b)=>a+b,0);
-    return `<button class="profcard" data-prof="${p.id}">
-      ${renderArt(professionArt(p.id),"prof-art")}<div class="pc-body">
-      <div class="pc-top"><span class="pc-name">${p.name}</span><span class="pc-diff d-${p.diff}">${p.diff}</span></div>
-      <div class="pc-stats">月薪 NT$${fmt(p.salary)} · 支出 NT$${fmt(exp)} · 現金 NT$${fmt(p.cash)}</div>
-      <div class="pc-perk">${p.perk}</div>
-      </div></button>`;
+    return `<article class="profcard" aria-label="${index+1} / ${PROFS.length}">
+      ${renderArt(professionArt(p.id),"prof-art")}
+      <div class="pc-body">
+        <span class="pc-diff d-${p.diff}">${p.diff}</span>
+        <h3 class="pc-name">${p.name}</h3>
+        <p class="pc-perk">${p.perk}</p>
+      </div>
+      <dl class="pc-stats">
+        <div><dt>月薪</dt><dd>NT$${fmt(p.salary)}</dd></div>
+        <div><dt>月支出</dt><dd>NT$${fmt(exp)}</dd></div>
+        <div><dt>起始現金</dt><dd>NT$${fmt(p.cash)}</dd></div>
+      </dl>
+    </article>`;
   }).join("");
-  $("profGrid").querySelectorAll("button[data-prof]").forEach(b=>b.onclick=()=>{ $("intro").classList.add("hide"); startGame(b.dataset.prof); });
+  indicators.innerHTML=PROFS.map(p=>`<button type="button" class="prof-dot" aria-label="瀏覽${p.name}" aria-controls="profTrack"></button>`).join("");
+  const cards=[...track.children];
+  const dots=[...indicators.children];
+  let active=-1;
+  let requested=null;
+
+  function current(){
+    const index=Math.round(track.scrollLeft/(track.clientWidth||1));
+    return Math.max(0,Math.min(index,last));
+  }
+  function sync(){
+    const index=current();
+    if(requested===index) requested=null;
+    if(index===active) return;
+    active=index;
+    cards.forEach((card,i)=>card.setAttribute("aria-hidden",String(i!==index)));
+    dots.forEach((dot,i)=>dot.setAttribute("aria-current",String(i===index)));
+    prev.setAttribute("aria-disabled",String(index===0));
+    next.setAttribute("aria-disabled",String(index===last));
+    start.textContent=`以 ${PROFS[index].name} 開始`;
+  }
+  function goTo(index){
+    const target=Math.max(0,Math.min(index,last));
+    requested=target;
+    track.scrollTo({left:target*track.clientWidth,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+    sync();
+  }
+  function step(direction){ goTo((requested??current())+direction); }
+
+  track.addEventListener("scroll",sync,{passive:true});
+  for(const event of ["pointerdown","wheel"]){
+    track.addEventListener(event,()=>{ requested=null; },{passive:true});
+  }
+  track.addEventListener("keydown",event=>{
+    if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return;
+    event.preventDefault();
+    if(event.key==="Home"||event.key==="End") goTo(event.key==="Home"?0:last);
+    else step(event.key==="ArrowLeft"?-1:1);
+  });
+  prev.onclick=()=>step(-1);
+  next.onclick=()=>step(1);
+  dots.forEach((dot,i)=>{ dot.onclick=()=>goTo(i); });
+  start.onclick=()=>{
+    $("intro").classList.add("hide");
+    startGame(PROFS[active].id);
+  };
+  sync();
+}
+function openProfessionPicker(){
+  $("intro").classList.remove("hide");
+  $("profTrack").focus({preventScroll:true});
 }
 function startGame(profId){
   chosenProf=profId||chosenProf;
@@ -989,12 +1051,12 @@ function startGame(profId){
   const days=Math.round(s/avgMonthlyExp*30);
   $("soulDays").textContent=days+" 天";
   $("soulSub").textContent=`假設你的存款約 NT$${fmt(s)}，以台灣平均月支出 NT$${fmt(avgMonthlyExp)} 計算`;
-  $("soulCta").onclick=()=>{ $("soulScreen").classList.add("hide"); $("intro").classList.remove("hide"); };
+  $("soulCta").onclick=()=>{ $("soulScreen").classList.add("hide"); openProfessionPicker(); };
 })();
 
 $("introRoundMax").textContent=MAX_ROUNDS;
 $("introMonths").textContent=MONTHS_PER_ROUND;
-buildProfGrid();
+buildProfessionPicker();
 $("shareBtn").onclick=onShare;
 $("dlBtn").onclick=downloadCard;
 $("thBtn").onclick=openThreads;

@@ -166,17 +166,30 @@
   .share-row .sh.primary{background:var(--ink);color:var(--gold-soft);border-color:var(--ink)}
   .share-row .sh:hover{filter:brightness(1.05)}
   .share-note{font-size:11.5px;color:var(--text-dim);line-height:1.6;margin:2px 0 14px;text-align:left}
-  .profgrid{display:flex;flex-direction:column;gap:10px;margin-top:12px;text-align:left}
-  .profgrid .profcard{display:block;width:100%;margin:0;background:#fbf9f1;color:var(--text);border:1px solid var(--paper-line);border-left:4px solid var(--gold);border-radius:10px;padding:13px 15px;cursor:pointer;font-family:"Noto Sans TC",sans-serif;font-weight:400;letter-spacing:0;text-align:left;transition:.12s}
-  .profgrid .profcard:hover{background:#fff;border-left-color:var(--ink);transform:translateX(2px)}
-  .profgrid .pc-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:8px}
-  .profgrid .pc-name{font-family:"Noto Serif TC",serif;font-weight:900;font-size:18px;color:var(--ink)}
-  .profgrid .pc-diff{font-size:11px;font-weight:700;padding:2px 9px;border-radius:20px;white-space:nowrap}
-  .profgrid .d-簡單{background:rgba(47,125,91,.15);color:var(--asset)}
-  .profgrid .d-普通{background:rgba(201,162,75,.18);color:#9a7a28}
-  .profgrid .d-困難{background:rgba(168,66,61,.15);color:var(--liab)}
-  .profgrid .pc-stats{font-family:"Space Mono",monospace;font-size:12px;color:var(--text-dim);margin-bottom:5px}
-  .profgrid .pc-perk{font-size:12.5px;color:#3a463b;line-height:1.55}
+  .prof-track{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:12px}
+  .prof-track::-webkit-scrollbar{display:none}
+  .prof-track:focus-visible,.prof-nav button:focus-visible,#profStart:focus-visible{outline:2px solid var(--asset);outline-offset:3px}
+  .profcard{display:grid;grid-template-columns:clamp(68px,22vw,94px) minmax(0,1fr);align-content:start;align-items:center;gap:12px 16px;flex:0 0 100%;min-width:0;padding:clamp(10px,3vw,16px);scroll-snap-align:start;scroll-snap-stop:always;background:#fbf9f1;border:1px solid var(--paper-line);border-top:3px solid var(--gold);border-radius:12px;text-align:left}
+  .prof-art{width:100%;aspect-ratio:3/5;border-radius:7px}
+  .pc-name{margin:4px 0 5px;font-family:"Noto Serif TC",serif;font-weight:900;font-size:clamp(16px,4vw,21px);color:var(--ink)}
+  .pc-diff{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:20px;white-space:nowrap}
+  .profcard .d-簡單{background:rgba(47,125,91,.15);color:var(--asset)}
+  .profcard .d-普通{background:rgba(201,162,75,.18);color:#745b20}
+  .profcard .d-困難{background:rgba(168,66,61,.15);color:var(--liab)}
+  .profcard .pc-perk{margin:0;font-size:12.5px;line-height:1.6}
+  .pc-stats{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;border-top:1px solid var(--paper-line);padding-top:9px}
+  .pc-stats dt{font-size:11px;color:var(--text-dim)}
+  .pc-stats dd{font-family:"Space Mono",monospace;font-size:clamp(10px,2.7vw,13px);font-weight:700;white-space:nowrap}
+  .prof-nav{display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:8px}
+  .prof-nav .prof-arrow{width:44px;height:44px;margin:0;padding:0;font:700 26px/1 system-ui;color:var(--ink);background:#ece6d4}
+  .prof-nav .prof-arrow:hover{background:#ded7c3}
+  .prof-nav .prof-arrow[aria-disabled="true"]{color:var(--text-dim);background:transparent;cursor:default}
+  .prof-indicators{display:flex;justify-content:center}
+  .prof-nav .prof-dot{display:grid;width:28px;height:40px;place-items:center;margin:0;padding:0;background:transparent}
+  .prof-nav .prof-dot:hover{background:#ece6d4}
+  .prof-dot::before{content:"";width:7px;height:7px;border-radius:50%;background:#a79c80}
+  .prof-dot[aria-current="true"]::before{width:16px;border-radius:8px;background:var(--asset)}
+  #profStart{display:block;width:100%;margin-top:6px}
   @media(max-width:560px){
     body{padding:10px 12px}
     header{margin-bottom:10px}
@@ -211,9 +224,6 @@
     .modal .recap{font-size:11px;padding:12px}
     .statgrid .cell .v{font-size:14px}
     .share-row .sh{flex:1;min-width:42%;padding:10px 12px;font-size:13px}
-    /* prof grid */
-    .profgrid .pc-name{font-size:16px}
-    .profgrid .profcard{padding:11px 13px}
     /* holds */
     .hold{padding:11px 14px}
     .sellbtn{width:100%;padding:12px;font-size:13px}
@@ -232,7 +242,6 @@
     .modal{padding:18px 14px}
     .modal h2{font-size:18px}
     .card .ttl{font-size:16px}
-    .profgrid .pc-name{font-size:14px}
     /* compact hud */
     .hud-sticky{padding-bottom:4px}
     .wheel-zone{padding:4px 0 2px}
@@ -560,12 +569,7 @@
   .card-heading .feat{margin:0}
   .card-quantity{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 18px 10px;font-size:13px;font-weight:700}
   .card-quantity select{font:inherit;color:var(--ink);border:1px solid var(--paper-line);border-radius:6px;background:#fbf9f1;padding:5px 9px}
-  .profgrid .profcard{display:grid;grid-template-columns:clamp(46px,12vw,64px) minmax(0,1fr);gap:12px;align-items:center}
-  .prof-art{width:100%;aspect-ratio:3/5;border-radius:7px}
-  .profgrid .pc-body{min-width:0}
   @media(max-width:480px){
     .card-heading{gap:10px;margin:10px 14px}
     .card-quantity{margin-inline:14px}
-    .profgrid .profcard{gap:9px}
-    .profgrid .pc-stats{font-size:11px}
   }
